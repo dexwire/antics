@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Dig Squad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --p1:#3b82f6; --p1-dark:#1d4ed8;
+    --p2:#ef4444; --p2-dark:#b91c1c;
+    --p3:#22c55e; --p3-dark:#15803d;
+    --p4:#fbbf24; --p4-dark:#b45309;
+    --panel-bg: rgba(40,26,14,0.85);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+    background: #4fb3ff;
+    font-family:'Nunito', system-ui, sans-serif;
+    color:#fff;
+    touch-action:none;
+    user-select:none;
+  }
+  #game{ display:block; position:absolute; top:0; left:0; }
+
+  .overlay{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:18px; text-align:center; z-index:10;
+    background: rgba(30,18,10,0.55); backdrop-filter: blur(2px);
+  }
+  .hidden{ display:none !important; }
+
+  .title{
+    font-family:'Fredoka', system-ui, sans-serif;
+    font-weight:700; font-size:clamp(2.4rem, 7vw, 4.6rem);
+    letter-spacing:0.5px; margin:0;
+    background: linear-gradient(90deg, #fff, #ffe08a, #c68a4d, #fff);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter: drop-shadow(0 4px 18px rgba(0,0,0,0.3));
+  }
+  .subtitle{ font-size:clamp(0.95rem, 2.2vw, 1.2rem); color:#f4e9da; margin:-8px 0 4px; font-weight:700;}
+
+  .panel{
+    background: var(--panel-bg);
+    border: 2px solid rgba(255,255,255,0.18);
+    border-radius: 22px;
+    padding: 22px 30px;
+    max-width: 640px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  }
+
+  .howto{ display:flex; gap:22px; flex-wrap:wrap; justify-content:center; margin-top:6px; }
+  .howto-item{ display:flex; flex-direction:column; align-items:center; gap:6px; width:140px; }
+  .howto-icon{
+    width:58px; height:58px; border-radius:16px;
+    display:flex; align-items:center; justify-content:center;
+    background: rgba(255,255,255,0.1); border:2px solid rgba(255,255,255,0.2);
+    font-size:26px;
+  }
+  .howto-label{ font-size:0.82rem; font-weight:700; color:#f4e9da; line-height:1.25;}
+
+  .player-slots{ display:flex; gap:12px; justify-content:center; margin-top:10px; flex-wrap:wrap;}
+  .slot{
+    width:120px; padding:10px 8px; border-radius:14px;
+    border:2px solid rgba(255,255,255,0.18); background:rgba(255,255,255,0.06);
+    font-weight:800; font-size:0.85rem; transition:all 0.2s ease;
+  }
+  .slot.active{ box-shadow: 0 0 0 3px currentColor, 0 0 18px currentColor; background:rgba(255,255,255,0.12); }
+  .slot .dot{ width:22px;height:22px;border-radius:50%; margin:0 auto 6px; }
+
+  .btn{
+    font-family:'Fredoka', system-ui, sans-serif; font-weight:600; font-size:1.05rem;
+    padding:12px 28px; border-radius:100px; border:none; cursor:pointer;
+    background: linear-gradient(135deg, #d99a52, #ffd166);
+    color:#3a2600; box-shadow:0 8px 24px rgba(200,140,60,0.4);
+    transition: transform 0.12s ease;
+  }
+  .btn:hover{ transform: translateY(-2px) scale(1.03); }
+  .btn:active{ transform: translateY(0) scale(0.98); }
+
+  .hint{ font-size:0.85rem; color:#f0e4d4; margin-top:2px; }
+
+  #pauseBadge{
+    position:absolute; top:14px; right:16px; z-index:9;
+    background:rgba(30,18,10,0.75); border:2px solid rgba(255,255,255,0.25);
+    padding:8px 14px; border-radius:100px; font-weight:800; font-size:0.85rem;
+    display:none; align-items:center; gap:8px;
+  }
+  #pauseBadge.show{ display:flex; }
+
+  #pausePanel{
+    position:absolute; inset:0; z-index:8; display:none;
+    align-items:center; justify-content:center;
+  }
+  #pausePanel.show{ display:flex; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="pauseBadge">⏸ PAUSED — press Start to resume</div>
+<div id="pausePanel">
+  <div class="panel">
+    <div class="title" style="font-size:2rem;">⏸ Paused</div>
+    <div style="display:flex; gap:14px; justify-content:center; margin-top:10px;">
+      <button class="btn" id="resumeBtn">Resume ▶</button>
+      <button class="btn" id="restartFromPauseBtn" style="background:linear-gradient(135deg,#8ab4ff,#c1e6ff); color:#0b2b52;">Restart 🔄</button>
+    </div>
+  </div>
+</div>
+
+<!-- MENU OVERLAY -->
+<div class="overlay" id="menuOverlay">
+  <h1 class="title">🐜 Dig Squad</h1>
+  <div class="subtitle">Dig anywhere. Just don't wander too far apart.</div>
+
+  <div class="panel">
+    <div class="howto">
+      <div class="howto-item"><div class="howto-icon">🕹️</div><div class="howto-label">Left stick<br>Walk & dig</div></div>
+      <div class="howto-item"><div class="howto-icon">🌎</div><div class="howto-label">Sidescroller up top,<br>free-dig underground</div></div>
+      <div class="howto-item"><div class="howto-icon">☰</div><div class="howto-label">Start<br>Pause</div></div>
+    </div>
+
+    <div class="player-slots" id="playerSlots">
+      <div class="slot" id="slot0" style="color:var(--p1)"><div class="dot" style="background:var(--p1)"></div>Player 1<br><span class="hint">connect controller</span></div>
+      <div class="slot" id="slot1" style="color:var(--p2)"><div class="dot" style="background:var(--p2)"></div>Player 2<br><span class="hint">connect controller</span></div>
+      <div class="slot" id="slot2" style="color:var(--p3)"><div class="dot" style="background:var(--p3)"></div>Player 3<br><span class="hint">connect controller</span></div>
+      <div class="slot" id="slot3" style="color:var(--p4)"><div class="dot" style="background:var(--p4)"></div>Player 4<br><span class="hint">connect controller</span></div>
+    </div>
+
+    <div style="margin-top:18px; display:flex; flex-direction:column; align-items:center; gap:6px;">
+      <button class="btn" id="startBtn">Press A or Click to Start 🚀</button>
+      <div class="hint">No controller yet? Player 1 can use WASD or Arrow keys.</div>
+      <div class="hint">Wander too far from your team and you'll feel a gentle pull back together.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================== CONFIG ============================== */
+const CONFIG = {
+  deadzone: 0.18,
+  colors: {
+    p: ['#3b82f6', '#ef4444', '#22c55e', '#fbbf24'],
+    pDark: ['#1d4ed8', '#b91c1c', '#15803d', '#b45309'],
+  },
+  cellSize: 48,
+  worldCols: 50,   // col 0 and col worldCols-1 are permanent bedrock walls
+  dirtRows: 20,    // last row is permanent bedrock floor
+  ant: {
+    radius: 20,
+    maxSpeed: 220,
+    accel: 10,
+    gravity: 1400,
+  },
+  camera: {
+    zoomMin: 0.45,
+    zoomMax: 1.2,
+    spreadForMaxZoom: 100,
+    followSpeed: 3.0,
+    zoomSpeed: 2.2,
+  },
+  maxSpread: 1450,
+  rubberBandStrength: 5.0,
+  tetherWarnFraction: 0.7,
+};
+
+/* ============================== UTIL ============================== */
+const rand = (a,b)=> a + Math.random()*(b-a);
+const randi = (a,b)=> Math.floor(rand(a,b+1));
+const clamp = (v,a,b)=> Math.max(a, Math.min(b,v));
+const lerp = (a,b,t)=> a+(b-a)*t;
+
+/* ============================== AUDIO ============================== */
+let actx = null;
+function ensureAudio(){ if(!actx){ try{ actx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } }
+function beep(freq, dur, type='sine', vol=0.16, glideTo=null){
+  if(!actx) return;
+  const t0 = actx.currentTime;
+  const osc = actx.createOscillator();
+  const gain = actx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if(glideTo) osc.frequency.exponentialRampToValueAtTime(glideTo, t0+dur);
+  gain.gain.setValueAtTime(vol, t0);
+  gain.gain.exponentialRampToValueAtTime(0.001, t0+dur);
+  osc.connect(gain).connect(actx.destination);
+  osc.start(t0); osc.stop(t0+dur);
+}
+function sfxDig(){ beep(170,0.07,'square',0.09,110); }
+function sfxJoin(){ beep(660,0.1,'sine',0.14,880); }
+
+/* ============================== CANVAS SETUP ============================== */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W=0,H=0, DPR=1;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio||1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W*DPR; canvas.height = H*DPR;
+  canvas.style.width = W+'px'; canvas.style.height = H+'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ============================== INPUT MANAGER ============================== */
+const Input = {
+  gamepadSlots: [null,null,null,null],
+  prevButtons: [{}, {}, {}, {}],
+  keyboard: { up:false, down:false, left:false, right:false, startPressed:false },
+};
+
+window.addEventListener('gamepadconnected', (e)=>{
+  ensureAudio();
+  assignGamepadSlot(e.gamepad.index);
+  sfxJoin();
+});
+window.addEventListener('gamepaddisconnected', (e)=>{
+  for(let i=0;i<4;i++){ if(Input.gamepadSlots[i]===e.gamepad.index) Input.gamepadSlots[i]=null; }
+  updateMenuSlots();
+});
+function assignGamepadSlot(gpIndex){
+  for(let i=0;i<4;i++){ if(Input.gamepadSlots[i]===gpIndex) return i; }
+  for(let i=0;i<4;i++){
+    if(Input.gamepadSlots[i]===null){ Input.gamepadSlots[i]=gpIndex; updateMenuSlots(); return i; }
+  }
+  return -1;
+}
+function pollRawGamepads(){
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for(let i=0;i<pads.length;i++){ if(pads[i]) assignGamepadSlot(pads[i].index); }
+}
+
+window.addEventListener('keydown', (e)=>{
+  ensureAudio();
+  const k = e.key.toLowerCase();
+  if(['a','arrowleft'].includes(k)) Input.keyboard.left = true;
+  if(['d','arrowright'].includes(k)) Input.keyboard.right = true;
+  if(['w','arrowup'].includes(k)) Input.keyboard.up = true;
+  if(['s','arrowdown'].includes(k)) Input.keyboard.down = true;
+  if(e.key === 'Enter') Input.keyboard.startPressed = true;
+});
+window.addEventListener('keyup', (e)=>{
+  const k = e.key.toLowerCase();
+  if(['a','arrowleft'].includes(k)) Input.keyboard.left = false;
+  if(['d','arrowright'].includes(k)) Input.keyboard.right = false;
+  if(['w','arrowup'].includes(k)) Input.keyboard.up = false;
+  if(['s','arrowdown'].includes(k)) Input.keyboard.down = false;
+});
+
+function updateMenuSlots(){
+  for(let i=0;i<4;i++){
+    const el = document.getElementById('slot'+i);
+    const connected = Input.gamepadSlots[i] !== null;
+    el.classList.toggle('active', connected);
+    el.querySelector('.hint').textContent = connected ? 'ready!' : 'connect controller';
+  }
+}
+updateMenuSlots();
+setInterval(pollRawGamepads, 500);
+
+function readMoveAxes(gp){
+  let mx = gp.axes[0]||0;
+  let my = gp.axes[1]||0;
+  if(Math.abs(mx) < CONFIG.deadzone){
+    if(gp.buttons[14] && gp.buttons[14].pressed) mx=-1;
+    else if(gp.buttons[15] && gp.buttons[15].pressed) mx=1;
+    else mx=0;
+  }
+  if(Math.abs(my) < CONFIG.deadzone){
+    if(gp.buttons[12] && gp.buttons[12].pressed) my=-1;
+    else if(gp.buttons[13] && gp.buttons[13].pressed) my=1;
+    else my=0;
+  }
+  return {mx,my};
+}
+function updateInputForPlayer(p){
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gpIndex = Input.gamepadSlots[p.slot];
+  let mx=0, my=0;
+  if(gpIndex !== null && pads[gpIndex]){
+    const r = readMoveAxes(pads[gpIndex]);
+    mx=r.mx; my=r.my;
+  } else if(p.slot === 0){
+    mx = (Input.keyboard.right?1:0) - (Input.keyboard.left?1:0);
+    my = (Input.keyboard.down?1:0) - (Input.keyboard.up?1:0);
+  }
+  return {mx,my};
+}
+function checkPauseInput(){
+  if(state!=='playing' && state!=='paused') return;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for(let i=0;i<4;i++){
+    const gpIndex = Input.gamepadSlots[i];
+    if(gpIndex===null || !pads[gpIndex]) continue;
+    const gp = pads[gpIndex];
+    const startBtn = !!(gp.buttons[9] && gp.buttons[9].pressed);
+    const prev = Input.prevButtons[i].start || false;
+    if(startBtn && !prev) togglePause();
+    Input.prevButtons[i].start = startBtn;
+  }
+  if(Input.gamepadSlots[0]===null && Input.keyboard.startPressed){
+    togglePause();
+    Input.keyboard.startPressed = false;
+  }
+}
+
+/* ============================== TERRAIN ============================== */
+let grid = [];
+function initGrid(){
+  grid = [];
+  for(let row=0; row<CONFIG.dirtRows; row++){
+    const rowArr = [];
+    for(let col=0; col<CONFIG.worldCols; col++){
+      let type = 'dirt';
+      if(row === CONFIG.dirtRows-1) type = 'bedrock';
+      if(col === 0 || col === CONFIG.worldCols-1) type = 'bedrock';
+      rowArr.push({ type, variant: randi(0,2) });
+    }
+    grid.push(rowArr);
+  }
+}
+function worldToCol(x){ return Math.floor(x / CONFIG.cellSize); }
+function worldToRow(y){ return Math.floor(y / CONFIG.cellSize); }
+function getTile(col,row){
+  if(row < 0) return 'empty';
+  if(row >= CONFIG.dirtRows) return 'bedrock';
+  if(col < 0 || col >= CONFIG.worldCols) return 'bedrock';
+  return grid[row][col].type;
+}
+function digTile(col,row){
+  if(row<0 || row>=CONFIG.dirtRows || col<0 || col>=CONFIG.worldCols) return false;
+  const t = grid[row][col];
+  if(t.type === 'dirt'){
+    t.type = 'empty';
+    const wx = col*CONFIG.cellSize + CONFIG.cellSize/2;
+    const wy = row*CONFIG.cellSize + CONFIG.cellSize/2;
+    spawnDirtParticles(wx,wy);
+    sfxDig();
+    return true;
+  }
+  return false;
+}
+
+/* ============================== GAME STATE ============================== */
+let state = 'menu'; // menu | playing | paused
+let players = [];
+let particles = [];
+let camera = { x: (CONFIG.worldCols*CONFIG.cellSize)/2, y: -150, zoom: CONFIG.camera.zoomMax };
+let elapsedTime = 0;
+let lastGroupInfo = null;
+let lastTime = 0;
+const worldMinX = () => CONFIG.cellSize*1 + CONFIG.ant.radius;
+const worldMaxX = () => CONFIG.cellSize*(CONFIG.worldCols-1) - CONFIG.ant.radius;
+
+/* ============================== ENTITY FACTORIES ============================== */
+function makePlayer(slot, x){
+  return {
+    slot, x, y: -CONFIG.ant.radius,
+    vx:0, vy:0, tilt:0, facingAngle:0, grounded:true,
+    color: CONFIG.colors.p[slot], dark: CONFIG.colors.pDark[slot],
+  };
+}
+function spawnDirtParticles(wx,wy){
+  for(let i=0;i<10;i++){
+    const a = rand(0,Math.PI*2), sp = rand(30,110);
+    particles.push({ x:wx,y:wy, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-20, life:0.4, maxLife:0.4,
+      color: Math.random()<0.5?'#8a5a34':'#6b4423', r:rand(2,4) });
+  }
+}
+
+/* ============================== GAME FLOW ============================== */
+function startGame(){
+  initGrid();
+  players = [];
+  const slotsUsed = [];
+  for(let i=0;i<4;i++){ if(Input.gamepadSlots[i]!==null) slotsUsed.push(i); }
+  if(slotsUsed.length===0) slotsUsed.push(0);
+
+  const worldCenterX = (CONFIG.worldCols*CONFIG.cellSize)/2;
+  const n = slotsUsed.length;
+  slotsUsed.forEach((slot, idx)=>{
+    const x = worldCenterX + (idx - (n-1)/2)*70;
+    players.push(makePlayer(slot, x));
+  });
+
+  particles = [];
+  elapsedTime = 0;
+  camera.x = worldCenterX;
+  camera.y = -100;
+  camera.zoom = CONFIG.camera.zoomMax;
+
+  Input.prevButtons = [{}, {}, {}, {}];
+  document.getElementById('menuOverlay').classList.add('hidden');
+  document.getElementById('pauseBadge').classList.remove('show');
+  document.getElementById('pausePanel').classList.remove('show');
+  state = 'playing';
+}
+
+function togglePause(){
+  if(state==='playing'){
+    state='paused';
+    document.getElementById('pauseBadge').classList.add('show');
+    document.getElementById('pausePanel').classList.add('show');
+  } else if(state==='paused'){
+    state='playing';
+    document.getElementById('pauseBadge').classList.remove('show');
+    document.getElementById('pausePanel').classList.remove('show');
+  }
+}
+
+/* ============================== UPDATE ============================== */
+function updatePlayers(dt){
+  const r = CONFIG.ant.radius;
+  for(const p of players){
+    const inp = updateInputForPlayer(p);
+
+    if(p.y < 0){
+      // ---- ABOVE GROUND: sidescroller physics ----
+      const targetVx = inp.mx * CONFIG.ant.maxSpeed;
+      p.vx = lerp(p.vx, targetVx, clamp(dt*CONFIG.ant.accel,0,1));
+      p.tilt = lerp(p.tilt, clamp(p.vx/CONFIG.ant.maxSpeed,-1,1)*0.32, clamp(dt*8,0,1));
+
+      p.vy += CONFIG.ant.gravity*dt;
+      let nx = clamp(p.x + p.vx*dt, worldMinX(), worldMaxX());
+      let ny = p.y + p.vy*dt;
+
+      const col = worldToCol(nx);
+      if(ny + r > 0 && getTile(col,0)==='dirt'){
+        ny = -r; p.vy = 0; p.grounded = true;
+      } else {
+        p.grounded = false;
+      }
+
+      if(p.grounded && inp.my > CONFIG.deadzone){
+        if(digTile(col,0)) p.grounded = false;
+      }
+
+      p.x = nx; p.y = ny;
+      if(Math.abs(p.vx) > 15) p.facingAngle = p.vx > 0 ? 0 : Math.PI;
+
+    } else {
+      // ---- UNDERGROUND: free movement + digging ----
+      const targetVx = inp.mx * CONFIG.ant.maxSpeed;
+      const targetVy = inp.my * CONFIG.ant.maxSpeed;
+      p.vx = lerp(p.vx, targetVx, clamp(dt*CONFIG.ant.accel,0,1));
+      p.vy = lerp(p.vy, targetVy, clamp(dt*CONFIG.ant.accel,0,1));
+
+      let nx = p.x + p.vx*dt;
+      let ny = p.y + p.vy*dt;
+
+      // resolve X movement against solid tiles at current row
+      {
+        const col = worldToCol(nx), row = worldToRow(p.y);
+        const tile = getTile(col,row);
+        if(tile==='bedrock'){ nx = p.x; p.vx = 0; }
+        else if(tile==='dirt'){ digTile(col,row); }
+      }
+      // resolve Y movement against solid tiles at current column
+      if(ny >= 0){
+        const col = worldToCol(p.x), row = worldToRow(ny);
+        const tile = getTile(col,row);
+        if(tile==='bedrock'){ ny = p.y; p.vy = 0; }
+        else if(tile==='dirt'){ digTile(col,row); }
+      }
+
+      nx = clamp(nx, worldMinX(), worldMaxX());
+      p.x = nx; p.y = ny;
+
+      if(Math.hypot(p.vx,p.vy) > 15) p.facingAngle = Math.atan2(p.vy,p.vx);
+    }
+  }
+}
+
+function computeGroupInfo(){
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,sx=0,sy=0;
+  for(const p of players){
+    minX=Math.min(minX,p.x); maxX=Math.max(maxX,p.x);
+    minY=Math.min(minY,p.y); maxY=Math.max(maxY,p.y);
+    sx+=p.x; sy+=p.y;
+  }
+  const cx = sx/players.length, cy = sy/players.length;
+  const spread = Math.hypot(maxX-minX, maxY-minY);
+  return {cx,cy,spread};
+}
+
+function applyRubberBand(dt, group){
+  if(players.length<2 || group.spread <= CONFIG.maxSpread) return;
+  const excess = group.spread - CONFIG.maxSpread;
+  const pull = clamp(excess*CONFIG.rubberBandStrength*dt, 0, excess);
+  for(const p of players){
+    const dx = group.cx-p.x, dy = group.cy-p.y;
+    const d = Math.max(1, Math.hypot(dx,dy));
+    p.x += (dx/d)*pull;
+    p.y += (dy/d)*pull;
+    if(p.y>=0){
+      const col = worldToCol(p.x), row = worldToRow(p.y);
+      if(getTile(col,row)==='dirt') digTile(col,row);
+    }
+  }
+}
+
+function updateCamera(dt, group){
+  camera.x = lerp(camera.x, group.cx, clamp(dt*CONFIG.camera.followSpeed,0,1));
+  camera.y = lerp(camera.y, group.cy, clamp(dt*CONFIG.camera.followSpeed,0,1));
+  const t = clamp((group.spread-CONFIG.camera.spreadForMaxZoom)/(CONFIG.maxSpread-CONFIG.camera.spreadForMaxZoom), 0, 1);
+  const targetZoom = lerp(CONFIG.camera.zoomMax, CONFIG.camera.zoomMin, t);
+  camera.zoom = lerp(camera.zoom, targetZoom, clamp(dt*CONFIG.camera.zoomSpeed,0,1));
+}
+
+function updateParticles(dt){
+  for(let i=particles.length-1;i>=0;i--){
+    const pt = particles[i];
+    pt.life -= dt;
+    if(pt.life<=0){ particles.splice(i,1); continue; }
+    pt.x += pt.vx*dt; pt.y += pt.vy*dt; pt.vy += 200*dt;
+  }
+}
+
+/* ============================== RENDER ============================== */
+function roundRect(x,y,w,h,rad){
+  ctx.beginPath();
+  ctx.moveTo(x+rad,y);
+  ctx.arcTo(x+w,y,x+w,y+h,rad);
+  ctx.arcTo(x+w,y+h,x,y+h,rad);
+  ctx.arcTo(x,y+h,x,y,rad);
+  ctx.arcTo(x,y,x+w,y,rad);
+  ctx.closePath();
+}
+
+function drawSky(){
+  const grd = ctx.createLinearGradient(0,0,0,H);
+  grd.addColorStop(0,'#4fb3ff');
+  grd.addColorStop(1,'#bfe4ff');
+  ctx.fillStyle = grd;
+  ctx.fillRect(0,0,W,H);
+}
+
+function drawUndergroundBg(){
+  ctx.fillStyle = '#2b1608';
+  ctx.fillRect(0,0, CONFIG.worldCols*CONFIG.cellSize, CONFIG.dirtRows*CONFIG.cellSize);
+}
+
+const DIRT_SHADES = ['#8a5a34','#96633b','#7d5230'];
+function drawTiles(){
+  const cs = CONFIG.cellSize;
+  for(let row=0; row<CONFIG.dirtRows; row++){
+    for(let col=0; col<CONFIG.worldCols; col++){
+      const t = grid[row][col];
+      if(t.type === 'empty') continue;
+      const x = col*cs, y = row*cs;
+      if(t.type === 'bedrock'){
+        ctx.fillStyle = '#4b4b52';
+        ctx.fillRect(x,y,cs,cs);
+        ctx.strokeStyle='rgba(0,0,0,0.25)'; ctx.lineWidth=1;
+        ctx.strokeRect(x+0.5,y+0.5,cs-1,cs-1);
+      } else {
+        ctx.fillStyle = DIRT_SHADES[t.variant];
+        ctx.fillRect(x,y,cs,cs);
+        ctx.strokeStyle='rgba(0,0,0,0.12)'; ctx.lineWidth=1;
+        ctx.strokeRect(x+0.5,y+0.5,cs-1,cs-1);
+        if(row===0){
+          ctx.fillStyle = '#4ade80';
+          ctx.fillRect(x,y,cs,6);
+        }
+      }
+    }
+  }
+}
+
+function drawTether(group){
+  if(players.length<2) return;
+  const warnAt = CONFIG.maxSpread*CONFIG.tetherWarnFraction;
+  if(group.spread < warnAt) return;
+  const t = clamp((group.spread-warnAt)/(CONFIG.maxSpread-warnAt), 0, 1);
+  ctx.save();
+  ctx.strokeStyle = `rgba(255,255,255,${0.2+t*0.5})`;
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10,8]);
+  for(const p of players){
+    ctx.beginPath();
+    ctx.moveTo(p.x,p.y);
+    ctx.lineTo(group.cx,group.cy);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawParticle(pt){
+  ctx.save();
+  ctx.globalAlpha = clamp(pt.life/pt.maxLife,0,1);
+  ctx.fillStyle = pt.color;
+  ctx.beginPath(); ctx.arc(pt.x,pt.y,pt.r,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawAnt(p){
+  const r = CONFIG.ant.radius;
+  ctx.save();
+  ctx.translate(p.x,p.y);
+  ctx.rotate(p.y<0 ? p.tilt : p.facingAngle);
+
+  ctx.beginPath();
+  ctx.fillStyle = p.color;
+  ctx.ellipse(0,0,r,r*0.85,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.lineWidth=3; ctx.strokeStyle=p.dark; ctx.stroke();
+
+  ctx.strokeStyle = p.dark; ctx.lineWidth=3; ctx.lineCap='round';
+  for(let i=-1;i<=1;i++){
+    ctx.beginPath();
+    ctx.moveTo(-r*0.3, i*r*0.35); ctx.lineTo(-r*0.9, i*r*0.55);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(r*0.3, i*r*0.35); ctx.lineTo(r*0.9, i*r*0.55);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(-r*0.3,-r*0.7); ctx.lineTo(-r*0.55,-r*1.3);
+  ctx.moveTo(r*0.3,-r*0.7); ctx.lineTo(r*0.55,-r*1.3);
+  ctx.stroke();
+
+  ctx.fillStyle = '#1a1a1a';
+  ctx.beginPath(); ctx.arc(-r*0.25,-r*0.1,r*0.14,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(r*0.25,-r*0.1,r*0.14,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.fillStyle='#fff'; ctx.font="700 12px 'Fredoka', sans-serif"; ctx.textAlign='center';
+  ctx.strokeStyle='rgba(0,0,0,0.35)'; ctx.lineWidth=3;
+  ctx.strokeText('P'+(p.slot+1), p.x, p.y-r-12);
+  ctx.fillText('P'+(p.slot+1), p.x, p.y-r-12);
+  ctx.restore();
+}
+
+function drawTimerSign(){
+  const mm = Math.floor(elapsedTime/60);
+  const ss = Math.floor(elapsedTime%60);
+  const label = mm+':'+String(ss).padStart(2,'0');
+
+  const w=150,h=54, x=W/2-w/2, y=14;
+  ctx.save();
+  ctx.fillStyle='#8a5a34';
+  ctx.fillRect(W/2-6, y+h-4, 12, 24);
+  ctx.fillStyle='#a9713f';
+  roundRect(x,y,w,h,10); ctx.fill();
+  ctx.strokeStyle='#6b4423'; ctx.lineWidth=3;
+  roundRect(x,y,w,h,10); ctx.stroke();
+
+  ctx.fillStyle='#fff';
+  ctx.font="700 22px 'Fredoka', sans-serif";
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('⏱ '+label, W/2, y+h/2+1);
+  ctx.restore();
+}
+
+/* ============================== MAIN LOOP ============================== */
+function update(dt){
+  if(state !== 'playing') return;
+  elapsedTime += dt;
+  updatePlayers(dt);
+  const group = computeGroupInfo();
+  applyRubberBand(dt, group);
+  updateCamera(dt, group);
+  lastGroupInfo = group;
+  updateParticles(dt);
+}
+
+function render(){
+  drawSky();
+
+  ctx.save();
+  ctx.translate(W/2, H/2);
+  ctx.scale(camera.zoom, camera.zoom);
+  ctx.translate(-camera.x, -camera.y);
+
+  drawUndergroundBg();
+  drawTiles();
+  for(const pt of particles) drawParticle(pt);
+  if(lastGroupInfo) drawTether(lastGroupInfo);
+  for(const p of players) drawAnt(p);
+
+  ctx.restore();
+
+  if(state==='playing' || state==='paused') drawTimerSign();
+}
+
+function loop(ts){
+  const dt = Math.min(0.033, (ts-lastTime)/1000 || 0);
+  lastTime = ts;
+  checkPauseInput();
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+initGrid(); // so the menu's first render has valid terrain (before startGame() runs)
+requestAnimationFrame(loop);
+
+/* ============================== UI WIRING ============================== */
+document.getElementById('startBtn').addEventListener('click', ()=>{ ensureAudio(); startGame(); });
+document.getElementById('resumeBtn').addEventListener('click', ()=>{ ensureAudio(); togglePause(); });
+document.getElementById('restartFromPauseBtn').addEventListener('click', ()=>{ ensureAudio(); startGame(); });
+
+function menuInputCheck(){
+  if(state !== 'menu') return;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for(const gp of pads){
+    if(gp && [0,1,2,3,9].some(idx => gp.buttons[idx] && gp.buttons[idx].pressed)){ startGame(); return; }
+  }
+}
+setInterval(menuInputCheck, 100);
+
+})();
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
   "name": "Dig Squad",
   "short_name": "Dig Squad",
   "description": "A co-op digging sandbox for couch multiplayer with game controllers - dig anywhere, stick together.",
-  "id": "/",
+  "id": "/antics/",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
